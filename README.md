@@ -20,7 +20,7 @@ Results reported in Table 1 of the paper. All scores are percentages; mAP averag
 | MMUAV-SU | PResNet-50 | 80.9 | 52.1 | **48.1** | [config](configs/raoc_det/mmuav.yml) |
 | MMFW-UAV (Wide-IR) | PResNet-50 | 98.0 | 86.8 | **78.1** | [config](configs/raoc_det/mmfw.yml) |
 
-**41.8M parameters · 208.6G FLOPs · 640 × 640 per modality.** Results include quality calibration and box refinement; see [Usage](docs/USAGE.md#stage-2-quality-calibration-and-box-refinement).
+**41.8M parameters · 208.6G FLOPs · 640 × 640 per modality.** Results include quality calibration and box refinement.
 
 ## Qualitative Results
 
@@ -43,44 +43,43 @@ python -m pip install -r requirements.txt
 ### Datasets
 
 Download **Dataset.zip** from [Baidu Netdisk](https://pan.baidu.com/s/1eHUGudaV9HTrfPafc3liqA?pwd=qusd) (extraction code: **qusd**).
-Extract the data and arrange the images and annotations following [Data layout](docs/USAGE.md#data-layout).
-The original dataset sources are listed below.
+Place the paired images and train/validation/test JSON annotations under the directories below. Annotation paths are specified in each YAML; keep the supplied splits.
 
-| Dataset | Source | Configuration |
-| :--- | :--- | :--- |
-| MBU | [MBUDet](https://github.com/Yipzcc/MBUDet) | `configs/raoc_det/mbu.yml` |
-| MMUAV-SU | [MM-UAV](https://xuefeng-zhu5.github.io/MM-UAV/) | `configs/raoc_det/mmuav.yml` |
-| MMFW-UAV (Wide-IR) | [MMFW-UAV](https://github.com/AIUS-LAB/MMFW-UAV) | `configs/raoc_det/mmfw.yml` |
+| Dataset | Source | Data directory | Configuration |
+| :--- | :--- | :--- | :--- |
+| MBU | [MBUDet](https://github.com/Yipzcc/MBUDet) | `data/AUBD/` | `configs/raoc_det/mbu.yml` |
+| MMUAV-SU | [MM-UAV](https://xuefeng-zhu5.github.io/MM-UAV/) | `data/MMUAV-SF/` | `configs/raoc_det/mmuav.yml` |
+| MMFW-UAV (Wide-IR) | [MMFW-UAV](https://github.com/AIUS-LAB/MMFW-UAV) | `data/MMFW-UAV/` | `configs/raoc_det/mmfw.yml` |
 
-Each dataset uses one YAML for detector training, evaluation, and quality calibration.
-
-### Training
-
-Run from the repository root after preparing the data:
+For MMUAV, `train70_single_frame.json` and `val30_single_frame.json` are the training and validation splits; `official_val_single_frame.json` is the held-out test split. Check the downloaded files with:
 
 ```bash
-python tools/train_X.py \
-  -c configs/raoc_det/mmuav.yml \
-  --amp --seed 0 --reproducible
+python tools/prepare_data.py --dataset mmuav
 ```
 
-Use `mbu.yml` or `mmfw.yml` for the other datasets. Add `--stage quality` to train the quality head from a detector checkpoint; see [Usage](docs/USAGE.md).
+Use `mbu` or `mmfw` for the other datasets. This command only checks the annotations and image paths.
 
-### Evaluation
+### Training and Evaluation
 
-Evaluate a trained Stage-1 checkpoint:
+Run from the repository root on one GPU. The first run downloads the ResNet-50 initialization automatically.
 
 ```bash
-python tools/train_X.py \
-  -c configs/raoc_det/mmuav.yml \
-  -r outputs/mmuav/stage1_razb_oc/checkpoint_best_map.pth \
-  --test-only
+# Train the detector.
+python tools/train_X.py -c configs/raoc_det/mmuav.yml --amp --seed 0 --reproducible
+
+# Train the quality head from the validation-selected detector.
+python tools/train_X.py -c configs/raoc_det/mmuav.yml --stage quality \
+  -t outputs/mmuav/stage1_razb_oc/checkpoint_best_map.pth --amp --seed 0 --reproducible
+
+# Select quality weights, train the box refiner, and evaluate the full model.
+python tools/calibrate.py -c configs/raoc_det/mmuav.yml \
+  --quality-dir outputs/mmuav/stage2_quality --out-dir outputs/mmuav/full_model
 ```
 
-For the full model, train the quality head and run `tools/calibrate.py` following
-[Stage-2 quality calibration and box refinement](docs/USAGE.md#stage-2-quality-calibration-and-box-refinement).
-Dataset files are distributed through the download link above. Trained weights are not bundled.
+Final metrics are saved to `outputs/mmuav/full_model/test/final/summary.csv`. Use a new output directory for each calibration run. Checkpoints are selected on validation data; final calibration settings are recorded in the dataset YAML.
 
----
+For MBU or MMFW, use `mbu.yml` or `mmfw.yml` and replace `outputs/mmuav/` with `outputs/aubd/` or `outputs/mmfw/`. Trained weights are not bundled.
 
-[Detailed usage](docs/USAGE.md) · [Code sources](docs/SOURCES.md)
+## Acknowledgements
+
+This implementation uses code from [GM-DETR](https://github.com/yiming-shaw/GM-DETR) and [RT-DETR](https://github.com/lyuwenyu/RT-DETR).
