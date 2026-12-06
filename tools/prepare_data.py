@@ -28,7 +28,7 @@ def prepare(dataset, data_root):
         relative = Path(config['__profiles__'][f'export_{split}']['val_dataloader']['dataset']['ann_file']).relative_to('data')
         target = inside(data_root, relative)
         if not target.is_file():
-            raise FileNotFoundError(f'Missing {target}. Download the dataset and arrange its annotation files as described in docs/USAGE.md.')
+            raise FileNotFoundError(f'Missing {target}. Download the dataset and arrange its annotation files as described in README.md.')
         data = json.loads(target.read_text(encoding='utf-8-sig'))
         if not isinstance(data, dict) or not all(isinstance(data.get(k), list) for k in ('images', 'annotations', 'categories')):
             raise ValueError(f'{target}: expected COCO-style images, annotations and categories.')
